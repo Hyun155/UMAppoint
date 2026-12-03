@@ -212,7 +212,7 @@ def update_appointment_status(
         appt: Appointment = (
             db.query(Appointment)
             .filter(Appointment.id == appointment_id)
-            .with_for_update()
+            .with_for_update(of=Appointment)
             .first()
         )
         if not appt:
@@ -364,7 +364,7 @@ def request_cancellation(
         appt = (
             db.query(Appointment)
             .filter(Appointment.id == appointment_id, Appointment.student_id == current_user.id)
-            .with_for_update()
+            .with_for_update(of=Appointment)
             .first()
         )
         if not appt:
@@ -406,7 +406,7 @@ def request_reschedule(
         appt = (
             db.query(Appointment)
             .filter(Appointment.id == appointment_id, Appointment.student_id == current_user.id)
-            .with_for_update()
+            .with_for_update(of=Appointment)
             .first()
         )
         if not appt:

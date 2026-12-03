@@ -3,7 +3,7 @@
  * HTTP client for the FastAPI backend at VITE_API_URL (default: http://localhost:8000)
  */
 
-const API_URL = import.meta.env.VITE_API_URL?.replace(/\/+$/, "") || "http://127.0.0.1:8002";
+const API_URL = import.meta.env["VITE_API_URL"]?.replace(/\/+$/, "") || "http://127.0.0.1:8002";
 
 const TOKEN_KEY = "uma_token";
 const USER_KEY = "uma_user";

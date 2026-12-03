@@ -80,13 +80,17 @@ export const Route = createFileRoute("/_authenticated/appointments")({
         const selected = window.prompt("Select a new consultation slot by number:\n" + options);
         if (!selected) return;
         const index = Number(selected) - 1;
-        if (!Number.isInteger(index) || index < 0 || index >= Math.min(slots.length, 20)) {
+        const chosenSlot =
+          Number.isInteger(index) && index >= 0 && index < Math.min(slots.length, 20)
+            ? slots[index]
+            : undefined;
+        if (!chosenSlot) {
           window.alert("Please enter a valid slot number.");
           return;
         }
         const reason = window.prompt("Why do you need to reschedule? (At least 5 characters)");
         if (!reason || reason.trim().length < 5) return;
-        rescheduleMutation.mutate({ id: appointment.id, slotId: slots[index].id, reason: reason.trim() });
+        rescheduleMutation.mutate({ id: appointment.id, slotId: chosenSlot.id, reason: reason.trim() });
       } catch (error) {
         window.alert(error instanceof Error ? error.message : "Unable to load available slots.");
       }
