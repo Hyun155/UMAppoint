@@ -61,7 +61,7 @@ export function ChatAssistant() {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-50">
+    <div className="fixed bottom-5 right-5 z-30">
       {open ? (
         <section className="mb-3 flex h-[min(520px,75vh)] w-[min(360px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl">
           <header className="flex items-center justify-between bg-primary px-4 py-3 text-primary-foreground">

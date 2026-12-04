@@ -3,7 +3,7 @@ from datetime import date, datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_, func
+from sqlalchemy import and_, or_, func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -24,8 +24,13 @@ ACTIVE = (
 
 def _slot_is_booked(slot_id: uuid.UUID, db: Session) -> bool:
     return db.query(Appointment).filter(
-        Appointment.slot_id == slot_id,
-        Appointment.status.in_(ACTIVE),
+        or_(
+            and_(Appointment.slot_id == slot_id, Appointment.status.in_(ACTIVE)),
+            and_(
+                Appointment.reschedule_slot_id == slot_id,
+                Appointment.status == AppointmentStatus.rescheduling_requested,
+            ),
+        )
     ).first() is not None
 
 

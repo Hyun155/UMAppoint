@@ -137,7 +137,10 @@ export const Route = createFileRoute("/_authenticated/lecturers")({
     const filtered = useMemo(() => {
       return unifiedList.filter((l) => {
         const matchesSearch =
-          !search || `${l.name} ${l.department}`.toLowerCase().includes(search.toLowerCase());
+          !search ||
+          `${l.name} ${l.department} ${l.specialisation}`
+            .toLowerCase()
+            .includes(search.toLowerCase());
         const matchesDept =
           department === "all" || l.department.toLowerCase().includes(department.toLowerCase());
         const matchesSpec =
