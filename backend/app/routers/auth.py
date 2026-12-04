@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
@@ -19,59 +20,67 @@ router = APIRouter()
 @router.post("/register", response_model=AuthResponse, status_code=201)
 def register(req: RegisterRequest, db: Session = Depends(get_db)):
     try:
-        # Duplicate email check
-        existing = db.query(Profile).filter(Profile.email == req.email).first()
-        if existing:
+        email = str(req.email)
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(lower(:email), 0))"),
+            {"email": email},
+        )
+        if db.query(Profile.id).filter(func.lower(Profile.email) == email.lower()).first():
             raise HTTPException(status_code=409, detail="Email already registered")
 
         user_id = uuid.uuid4()
         now = datetime.utcnow().isoformat()
+        password_hash = hash_password(req.password)
 
-        # 1. Profile
-        profile = Profile(
-            id=user_id,
-            email=req.email,
-            full_name=req.full_name,
-            created_at=now,
-            updated_at=now,
+        # The auth.users signup trigger creates the profile, role and student or lecturer row.
+        created_user = db.execute(
+            text("""
+                INSERT INTO auth.users (
+                    instance_id, id, aud, role, email, encrypted_password,
+                    raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                    confirmation_token, recovery_token, email_change_token_new, email_change
+                )
+                SELECT '00000000-0000-0000-0000-000000000000', :id, 'authenticated',
+                    'authenticated', :email, :password_hash,
+                    '{"provider":"email","providers":["email"]}'::jsonb,
+                    jsonb_build_object(
+                        'full_name', CAST(:full_name AS text), 'role', CAST(:role AS text),
+                        'department', CAST(:department AS text), 'matric_no', CAST(:matric_no AS text),
+                        'programme', CAST(:programme AS text)
+                    ),
+                    now(), now(), '', '', '', ''
+                WHERE NOT EXISTS (SELECT 1 FROM auth.users WHERE lower(email) = lower(:email))
+                ON CONFLICT DO NOTHING
+                RETURNING id
+            """),
+            {
+                "id": user_id, "email": email, "password_hash": password_hash,
+                "full_name": req.full_name, "role": req.role, "department": req.department,
+                "matric_no": req.matric_no, "programme": req.programme,
+            },
+        ).scalar_one_or_none()
+        if created_user is None:
+            raise HTTPException(status_code=409, detail="Email already registered")
+
+        db.execute(
+            text("""
+                INSERT INTO auth.identities (id, user_id, provider_id, identity_data, provider,
+                    created_at, updated_at)
+                VALUES (:id, :user_id, CAST(:user_id AS text),
+                    jsonb_build_object('sub', CAST(:user_id AS text),
+                        'email', CAST(:email AS text), 'email_verified', false),
+                    'email', now(), now())
+            """),
+            {"id": uuid.uuid4(), "user_id": user_id, "email": email},
         )
-        db.add(profile)
-        db.flush()  # Flush profile so FKs in dependent tables are satisfied
-
-        # 2. Role
-        app_role = AppRole(req.role)
-        db.add(UserRole(user_id=user_id, role=app_role))
-
-        # 3. Role-specific sub-record
-        if app_role == AppRole.lecturer:
-            db.add(Lecturer(
-                id=user_id,
-                title="Dr.",
-                department=req.department or "Department of Software Engineering",
-                specialization="",
-                office_location="",
-                consultation_info="",
-                created_at=now,
-            ))
-        else:
-            db.add(Student(
-                id=user_id,
-                matric_no=req.matric_no or "",
-                programme=req.programme or "",
-                year_of_study=1,
-                created_at=now,
-            ))
-
-        # 4. Credential (BCrypt hash)
         db.add(AppCredential(
             user_id=user_id,
-            password_hash=hash_password(req.password),
+            password_hash=password_hash,
             created_at=now,
         ))
 
-        db.commit()
-
         token = create_token(user_id, req.role)
+        db.commit()
         return AuthResponse(
             token=token,
             user_id=user_id,
@@ -81,6 +90,7 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
         )
 
     except HTTPException:
+        db.rollback()
         raise
     except OperationalError as oe:
         db.rollback()

@@ -359,6 +359,12 @@ def delete_slot(
                 detail="Cannot delete a slot referenced by appointment history"
             )
 
+        if _slot_is_booked(slot.id, db):
+            raise HTTPException(
+                status_code=409,
+                detail="Cannot delete a slot reserved for a reschedule request",
+            )
+
         db.delete(slot)
         db.commit()
         return {

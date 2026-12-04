@@ -138,7 +138,7 @@ class Appointment(Base):
 
 
 class AppCredential(Base):
-    """Spring-Boot sidecar credential table (created by V2__app_credentials.sql)."""
+    """Password hashes for FastAPI sign-in."""
     __tablename__ = "app_credentials"
     __table_args__ = {"schema": "public"}
 

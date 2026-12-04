@@ -7,6 +7,8 @@ from app import telegram
 def test_telegram_disabled_without_credentials(monkeypatch):
     monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
     monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+    monkeypatch.setattr(telegram.settings, "telegram_bot_token", "")
+    monkeypatch.setattr(telegram.settings, "telegram_chat_id", "")
     assert telegram.send_telegram_alert("test") is False
 
 

@@ -12,6 +12,33 @@ const INITIAL_MESSAGE: Message = {
   text: "Hi! I can help with UMAppoint bookings, appointment statuses and live consultation availability.",
 };
 
+function formatEmphasis(text: string) {
+  return text
+    .split(/\*\*([^*\n]+)\*\*/)
+    .map((part, index) => (index % 2 ? <strong key={index}>{part}</strong> : part));
+}
+
+function AssistantReply({ text }: { text: string }) {
+  return (
+    <div className="space-y-2">
+      {text.split(/((?:^[ \t]*[-*] .+(?:\r?\n|$))+)/m).map((block, index) => {
+        const content = block.trim();
+        if (!content) return null;
+        if (index % 2 === 0) {
+          return <p key={index}>{formatEmphasis(content)}</p>;
+        }
+        return (
+          <ul key={index} className="list-disc space-y-1.5 pl-4">
+            {content.split(/\r?\n/).map((line, lineIndex) => (
+              <li key={lineIndex}>{formatEmphasis(line.replace(/^[ \t]*[-*] /, ""))}</li>
+            ))}
+          </ul>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ChatAssistant() {
   const { me, isPreview } = useAuth();
   const [open, setOpen] = useState(false);
@@ -47,13 +74,24 @@ export function ChatAssistant() {
         ...items,
         { role: "assistant", text: reply.answer },
         ...(reply.suggestions?.length
-          ? [{ role: "assistant" as const, text: "You can also ask: " + reply.suggestions.join(" · ") }]
+          ? [
+              {
+                role: "assistant" as const,
+                text: "You can also ask: " + reply.suggestions.join(" · "),
+              },
+            ]
           : []),
       ]);
     } catch (error) {
       setMessages((items) => [
         ...items,
-        { role: "assistant", text: error instanceof Error ? error.message : "I couldn't reach the UMAppoint assistant. Please try again." },
+        {
+          role: "assistant",
+          text:
+            error instanceof Error
+              ? error.message
+              : "I couldn't reach the UMAppoint assistant. Please try again.",
+        },
       ]);
     } finally {
       setBusy(false);
@@ -67,26 +105,74 @@ export function ChatAssistant() {
           <header className="flex items-center justify-between bg-primary px-4 py-3 text-primary-foreground">
             <div className="flex items-center gap-2">
               <Bot className="h-5 w-5" />
-              <div><p className="font-semibold">UMAppoint Assistant</p><p className="text-xs opacity-80">Booking help and live slots</p></div>
+              <div>
+                <p className="font-semibold">UMAppoint Assistant</p>
+                <p className="text-xs opacity-80">Booking help and live slots</p>
+              </div>
             </div>
-            <Button variant="ghost" size="icon" className="text-primary-foreground hover:bg-primary/80" onClick={() => setOpen(false)} aria-label="Close assistant"><X /></Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="text-primary-foreground hover:bg-primary/80"
+              onClick={() => setOpen(false)}
+              aria-label="Close assistant"
+            >
+              <X />
+            </Button>
           </header>
           <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
             {messages.map((message, index) => (
-              <div key={index} className={message.role === "user" ? "ml-8 rounded-xl bg-primary p-3 text-sm text-primary-foreground" : "mr-5 whitespace-pre-line rounded-xl bg-muted p-3 text-sm"}>
-                {message.text}
+              <div
+                key={index}
+                className={
+                  message.role === "user"
+                    ? "ml-8 rounded-xl bg-primary p-3 text-sm text-primary-foreground"
+                    : "mr-5 whitespace-pre-line rounded-xl bg-muted p-3 text-sm"
+                }
+              >
+                {message.role === "assistant" ? (
+                  <AssistantReply text={message.text} />
+                ) : (
+                  message.text
+                )}
               </div>
             ))}
-            {busy && <div className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Checking UMAppoint…</div>}
+            {busy && (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Checking UMAppoint…
+              </div>
+            )}
           </div>
-          <form className="flex gap-2 border-t p-3" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-            <Input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Ask about bookings or slots…" maxLength={1000} disabled={busy} />
-            <Button type="submit" size="icon" disabled={busy || !draft.trim()} aria-label="Send message"><Send className="h-4 w-4" /></Button>
+          <form
+            className="flex gap-2 border-t p-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send();
+            }}
+          >
+            <Input
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Ask about bookings or slots…"
+              maxLength={1000}
+              disabled={busy}
+            />
+            <Button
+              type="submit"
+              size="icon"
+              disabled={busy || !draft.trim()}
+              aria-label="Send message"
+            >
+              <Send className="h-4 w-4" />
+            </Button>
           </form>
         </section>
       ) : null}
       <div className="flex justify-end">
-        <Button className="h-12 rounded-full px-5 shadow-lg" onClick={() => setOpen((value) => !value)}>
+        <Button
+          className="h-12 rounded-full px-5 shadow-lg"
+          onClick={() => setOpen((value) => !value)}
+        >
           {open ? <X className="mr-2 h-4 w-4" /> : <MessageCircle className="mr-2 h-4 w-4" />}
           {open ? "Close" : "Ask UMAppoint"}
         </Button>

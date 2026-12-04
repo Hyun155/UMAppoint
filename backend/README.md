@@ -21,8 +21,8 @@ pip install -r requirements.txt
 copy .env.example .env
 # Edit .env – set DB_URL with your real Supabase DB password and JWT_SECRET
 
-# 5. (One-time) Run the SQL migration in Supabase SQL Editor:
-#    paste contents of src/main/resources/db/V2__app_credentials.sql
+# 5. Apply the repository's SQL migrations from drizzle/migrations in order
+#    to your Supabase database, including 0002_app_credentials.sql.
 
 # 6. Start the server
 uvicorn main:app --reload --port 8000

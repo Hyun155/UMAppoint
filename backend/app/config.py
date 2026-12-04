@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
 
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-flash-lite-latest"
+
     # Build the final connection string from parts if DB_URL not given
     @property
     def database_url(self) -> str:
