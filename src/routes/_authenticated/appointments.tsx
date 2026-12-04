@@ -5,16 +5,28 @@ import { CalendarDays, Clock3, MapPin, Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { apiGetSlots, apiRequestCancellation, apiRequestReschedule } from "@/lib/backend";
-import { demoAppointments, formatDisplayDate, StatusPill } from "@/components/portal-ui";
-import { useAuth } from "@/lib/auth";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import {
   apiGetMyAppointments,
+  apiGetSlots,
+  apiRequestCancellation,
+  apiRequestReschedule,
   fmtDate,
   fmtTime,
   getToken,
   type AppointmentOut,
+  type SlotOut,
 } from "@/lib/backend";
+import { demoAppointments, formatDisplayDate, StatusPill } from "@/components/portal-ui";
+import { useAuth } from "@/lib/auth";
 
 interface NormalizedAppointment {
   id: string;
@@ -36,6 +48,17 @@ export const Route = createFileRoute("/_authenticated/appointments")({
     const [filter, setFilter] = useState("All");
     const queryClient = useQueryClient();
 
+    // Cancellation dialog state
+    const [cancelTarget, setCancelTarget] = useState<NormalizedAppointment | null>(null);
+    const [cancelReason, setCancelReason] = useState("");
+
+    // Reschedule dialog state
+    const [rescheduleTarget, setRescheduleTarget] = useState<AppointmentOut | null>(null);
+    const [availableSlots, setAvailableSlots] = useState<SlotOut[]>([]);
+    const [slotsLoading, setSlotsLoading] = useState(false);
+    const [selectedSlotId, setSelectedSlotId] = useState<string>("");
+    const [rescheduleReason, setRescheduleReason] = useState("");
+
     const hasToken = !!getToken();
 
     // ── Fetch from FastAPI backend only when logged in with a real token ───
@@ -52,6 +75,8 @@ export const Route = createFileRoute("/_authenticated/appointments")({
         queryClient.invalidateQueries({ queryKey: ["my-appointments"] });
         queryClient.invalidateQueries({ queryKey: ["notifications"] });
         toast.success("Cancellation request sent to the lecturer.");
+        setCancelTarget(null);
+        setCancelReason("");
       },
       onError: (error) => toast.error(error instanceof Error ? error.message : "Unable to request cancellation."),
     });
@@ -62,37 +87,29 @@ export const Route = createFileRoute("/_authenticated/appointments")({
         queryClient.invalidateQueries({ queryKey: ["my-appointments"] });
         queryClient.invalidateQueries({ queryKey: ["notifications"] });
         toast.success("Rescheduling request sent to the lecturer.");
+        setRescheduleTarget(null);
+        setSelectedSlotId("");
+        setRescheduleReason("");
       },
       onError: (error) => toast.error(error instanceof Error ? error.message : "Unable to request rescheduling."),
     });
 
-    async function requestReschedule(appointment: AppointmentOut) {
+    async function openRescheduleDialog(appointment: AppointmentOut) {
+      setRescheduleTarget(appointment);
+      setSelectedSlotId("");
+      setRescheduleReason("");
+      setAvailableSlots([]);
+      setSlotsLoading(true);
       try {
-        const slots = (await apiGetSlots(appointment.lecturer_id))
-          .filter((slot) => slot.open && slot.id !== appointment.slot_id);
-        if (slots.length === 0) {
-          window.alert("This lecturer has no other available consultation slots.");
-          return;
-        }
-        const options = slots.slice(0, 20).map((slot, index) =>
-          `${index + 1}. ${fmtDate(slot.slot_date)} · ${fmtTime(slot.start_time)}–${fmtTime(slot.end_time)} · ${slot.location}`
-        ).join("\n");
-        const selected = window.prompt("Select a new consultation slot by number:\n" + options);
-        if (!selected) return;
-        const index = Number(selected) - 1;
-        const chosenSlot =
-          Number.isInteger(index) && index >= 0 && index < Math.min(slots.length, 20)
-            ? slots[index]
-            : undefined;
-        if (!chosenSlot) {
-          window.alert("Please enter a valid slot number.");
-          return;
-        }
-        const reason = window.prompt("Why do you need to reschedule? (At least 5 characters)");
-        if (!reason || reason.trim().length < 5) return;
-        rescheduleMutation.mutate({ id: appointment.id, slotId: chosenSlot.id, reason: reason.trim() });
+        const slots = (await apiGetSlots(appointment.lecturer_id)).filter(
+          (slot) => slot.open && slot.id !== appointment.slot_id,
+        );
+        setAvailableSlots(slots);
       } catch (error) {
-        window.alert(error instanceof Error ? error.message : "Unable to load available slots.");
+        toast.error(error instanceof Error ? error.message : "Unable to load available slots.");
+        setRescheduleTarget(null);
+      } finally {
+        setSlotsLoading(false);
       }
     }
 
@@ -228,30 +245,36 @@ export const Route = createFileRoute("/_authenticated/appointments")({
                   <span className="font-medium">Purpose: </span> {a.purpose}
                 </p>
 
-                {a.status.toLowerCase() === "approved" && realAppointments?.some((item) => item.id === a.id) && (
-                  <div className="mt-4">
-                    <Button size="sm" variant="outline" disabled={rescheduleMutation.isPending} onClick={() => {
-                      const appointment = realAppointments?.find((item) => item.id === a.id);
-                      if (appointment) void requestReschedule(appointment);
-                    }}>
-                      {rescheduleMutation.isPending ? "Submitting..." : "Request reschedule"}
-                    </Button>
-                  </div>
-                )}
                 {(a.status.toLowerCase() === "pending" || a.status.toLowerCase() === "approved") && (
-                  <div className="mt-4">
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {a.status.toLowerCase() === "approved" &&
+                      realAppointments?.some((item) => item.id === a.id) && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={rescheduleMutation.isPending}
+                          onClick={() => {
+                            const appointment = realAppointments?.find((item) => item.id === a.id);
+                            if (appointment) void openRescheduleDialog(appointment);
+                          }}
+                        >
+                          Request reschedule
+                        </Button>
+                      )}
                     <Button
                       size="sm"
                       variant="outline"
                       disabled={cancelMutation.isPending}
                       onClick={() => {
-                        const reason = window.prompt("Why do you need to cancel this appointment?");
-                        if (reason && reason.trim().length >= 5) {
-                          cancelMutation.mutate({ id: a.id, reason: reason.trim() });
+                        if (isPreview || !hasToken) {
+                          toast.info("Sign in with a student account to submit cancellation requests.");
+                          return;
                         }
+                        setCancelReason("");
+                        setCancelTarget(a);
                       }}
                     >
-                      {cancelMutation.isPending ? "Submitting..." : "Request cancellation"}
+                      Request cancellation
                     </Button>
                   </div>
                 )}
@@ -264,6 +287,140 @@ export const Route = createFileRoute("/_authenticated/appointments")({
             ))}
           </div>
         )}
+
+        {/* Cancellation Request Dialog */}
+        <Dialog open={!!cancelTarget} onOpenChange={(open) => !open && setCancelTarget(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Request cancellation</DialogTitle>
+              <DialogDescription>
+                {cancelTarget
+                  ? `Cancel your consultation with ${cancelTarget.lecturerName} on ${cancelTarget.dateStr} (${cancelTarget.timeStr}).`
+                  : "Provide a reason for cancelling this consultation."}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2 py-2">
+              <label className="text-sm font-medium text-foreground" htmlFor="cancel-reason">
+                Reason for cancellation
+              </label>
+              <Textarea
+                id="cancel-reason"
+                rows={3}
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Please explain why you need to cancel (at least 5 characters)..."
+              />
+              {cancelReason.trim().length > 0 && cancelReason.trim().length < 5 && (
+                <p className="text-xs text-destructive">Please enter at least 5 characters.</p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setCancelTarget(null)} disabled={cancelMutation.isPending}>
+                Keep booking
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={cancelMutation.isPending || cancelReason.trim().length < 5}
+                onClick={() => {
+                  if (cancelTarget) {
+                    cancelMutation.mutate({ id: cancelTarget.id, reason: cancelReason.trim() });
+                  }
+                }}
+              >
+                {cancelMutation.isPending ? "Submitting..." : "Submit cancellation"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Reschedule Request Dialog */}
+        <Dialog open={!!rescheduleTarget} onOpenChange={(open) => !open && setRescheduleTarget(null)}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Request reschedule</DialogTitle>
+              <DialogDescription>
+                Choose a new open consultation slot and provide your reason.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-foreground">Available slots</p>
+                {slotsLoading ? (
+                  <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading available slots…
+                  </div>
+                ) : availableSlots.length === 0 ? (
+                  <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                    This lecturer currently has no other open consultation slots.
+                  </p>
+                ) : (
+                  <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
+                    {availableSlots.slice(0, 20).map((slot) => {
+                      const active = selectedSlotId === slot.id;
+                      return (
+                        <button
+                          key={slot.id}
+                          type="button"
+                          onClick={() => setSelectedSlotId(slot.id)}
+                          className={`w-full rounded-lg border p-3 text-left text-sm transition-colors ${
+                            active
+                              ? "border-primary bg-primary-soft/50 ring-1 ring-primary"
+                              : "border-border bg-card hover:bg-muted/50"
+                          }`}
+                        >
+                          <p className="font-medium text-foreground">
+                            {fmtDate(slot.slot_date)} · {fmtTime(slot.start_time)} – {fmtTime(slot.end_time)}
+                          </p>
+                          <p className="text-xs text-muted-foreground">{slot.location}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground" htmlFor="reschedule-reason">
+                  Reason for rescheduling
+                </label>
+                <Textarea
+                  id="reschedule-reason"
+                  rows={3}
+                  value={rescheduleReason}
+                  onChange={(e) => setRescheduleReason(e.target.value)}
+                  placeholder="Why do you need to reschedule? (At least 5 characters)"
+                />
+                {rescheduleReason.trim().length > 0 && rescheduleReason.trim().length < 5 && (
+                  <p className="text-xs text-destructive">Please enter at least 5 characters.</p>
+                )}
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setRescheduleTarget(null)} disabled={rescheduleMutation.isPending}>
+                Cancel
+              </Button>
+              <Button
+                disabled={
+                  rescheduleMutation.isPending ||
+                  !selectedSlotId ||
+                  rescheduleReason.trim().length < 5
+                }
+                onClick={() => {
+                  if (rescheduleTarget && selectedSlotId) {
+                    rescheduleMutation.mutate({
+                      id: rescheduleTarget.id,
+                      slotId: selectedSlotId,
+                      reason: rescheduleReason.trim(),
+                    });
+                  }
+                }}
+              >
+                {rescheduleMutation.isPending ? "Submitting..." : "Submit request"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     );
   },

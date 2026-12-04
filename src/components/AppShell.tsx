@@ -1,4 +1,4 @@
-import { Link, Outlet, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import {
@@ -20,7 +20,6 @@ import { useAuth } from "@/lib/auth";
 import { apiGetNotifications, getToken } from "@/lib/backend";
 import { initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ChatAssistant } from "@/components/ChatAssistant";
 
 type NavItem = { to: string; label: string; icon: typeof Bell; search?: Record<string, string> };
 
@@ -43,10 +42,14 @@ const LECTURER_NAV: NavItem[] = [
   { to: "/profile", label: "Profile", icon: User },
 ];
 
+const STUDENT_ONLY_ROUTES = ["/appointments", "/lecturers"];
+const LECTURER_ONLY_ROUTES = ["/requests", "/schedule", "/availability"];
+
 export function AppShell() {
   const { me, ready, isPreview, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
 
   const notifQ = useQuery({
@@ -61,11 +64,19 @@ export function AppShell() {
   const unread = notifQ.data?.filter((n) => !n.is_read).length ?? 0;
   const nav = me?.role === "lecturer" ? LECTURER_NAV : STUDENT_NAV;
 
+  const isForbiddenForRole =
+    (me?.role === "lecturer" && STUDENT_ONLY_ROUTES.some((p) => location.pathname.startsWith(p))) ||
+    (me?.role === "student" && LECTURER_ONLY_ROUTES.some((p) => location.pathname.startsWith(p)));
+
   useEffect(() => {
     if (ready && !me) {
       navigate({ to: "/auth", search: { mode: undefined } });
+      return;
     }
-  }, [ready, me, navigate]);
+    if (ready && me && isForbiddenForRole) {
+      navigate({ to: "/dashboard" });
+    }
+  }, [ready, me, isForbiddenForRole, navigate]);
 
   function logout() {
     signOut();
@@ -170,13 +181,12 @@ export function AppShell() {
           </Link>
         </header>
         <main className={cn("mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8")}>
-          {me ? (
+          {me && !isForbiddenForRole ? (
             <Outlet />
           ) : (
-            <p className="text-sm text-muted-foreground p-8">Redirecting to sign in…</p>
+            <p className="text-sm text-muted-foreground p-8">Redirecting…</p>
           )}
         </main>
-        <ChatAssistant />
       </div>
     </div>
   );

@@ -104,7 +104,7 @@ export const Route = createFileRoute("/_authenticated/availability")({
   component: function AvailabilityPage() {
     const { me } = useAuth();
     const queryClient = useQueryClient();
-    const [week, setWeek] = useState(() => startOfWeek(new Date()));
+    const [week, setWeek] = useState(() => localDate(new Date()));
     const [view, setView] = useState<ViewMode>("weekly");
     const [showWeekend, setShowWeekend] = useState(false);
     const [dialogOpen, setDialogOpen] = useState(false);
@@ -239,7 +239,7 @@ export const Route = createFileRoute("/_authenticated/availability")({
               >
                 <ChevronLeft /> {view === "weekly" ? "Previous week" : "Previous month"}
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => setWeek(startOfWeek(new Date()))}>
+              <Button variant="ghost" size="sm" onClick={() => setWeek(localDate(new Date()))}>
                 Today
               </Button>
               <Button
@@ -310,57 +310,79 @@ export const Route = createFileRoute("/_authenticated/availability")({
             ))}
           </div>
         ) : (
-          <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border shadow-card sm:grid-cols-4 md:grid-cols-7">
-            {days.map((day) => (
-              <div
-                key={dateKey(day)}
-                onClick={() => openAdd(dateKey(day))}
-                className="group min-h-28 cursor-pointer rounded-sm bg-card p-2 transition-colors hover:bg-muted/40"
-              >
-                <div className="flex items-center justify-between text-xs">
-                  <span
-                    className={cn(
-                      "font-medium",
-                      day.getDay() === 0 || day.getDay() === 6 ? "text-muted-foreground" : "",
-                    )}
-                  >
-                    {day.getDate()}
-                  </span>
-                  {slotsFor(day).length > 0 && (
-                    <span className="rounded-full bg-primary-soft px-1.5 font-medium text-primary">
-                      {slotsFor(day).length}
+          <div className="mt-5 overflow-hidden rounded-xl border bg-border shadow-card">
+            <div className="hidden grid-cols-7 gap-px border-b bg-border md:grid">
+              {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((weekday) => (
+                <div
+                  key={weekday}
+                  className="bg-muted/60 px-2 py-2 text-center text-xs font-semibold text-muted-foreground"
+                >
+                  {weekday}
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4 md:grid-cols-7">
+              {(() => {
+                const firstDay = new Date(week.getFullYear(), week.getMonth(), 1).getDay();
+                const offset = firstDay === 0 ? 6 : firstDay - 1;
+                return Array.from({ length: offset }).map((_, idx) => (
+                  <div key={`empty-${idx}`} className="hidden min-h-28 bg-muted/30 md:block" />
+                ));
+              })()}
+              {days.map((day) => (
+                <div
+                  key={dateKey(day)}
+                  onClick={() => openAdd(dateKey(day))}
+                  className="group min-h-28 cursor-pointer bg-card p-2 transition-colors hover:bg-muted/40"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span
+                      className={cn(
+                        "font-medium",
+                        day.getDay() === 0 || day.getDay() === 6 ? "text-muted-foreground" : "",
+                      )}
+                    >
+                      <span className="mr-1 text-muted-foreground md:hidden">
+                        {day.toLocaleDateString("en-MY", { weekday: "short" })}
+                      </span>
+                      {day.getDate()}
                     </span>
-                  )}
+                    {slotsFor(day).length > 0 && (
+                      <span className="rounded-full bg-primary-soft px-1.5 font-medium text-primary">
+                        {slotsFor(day).length}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 space-y-1">
+                    {slotsFor(day)
+                      .slice(0, 3)
+                      .map((slot) => (
+                        <button
+                          key={slot.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEdit(slot);
+                          }}
+                          className="w-full truncate rounded bg-primary-soft px-1.5 py-1 text-left text-[11px] text-primary hover:bg-primary-soft/80"
+                        >
+                          {timeValue(slot.start_time)}{" "}
+                          {slot.location_type === "online" ? "· Online" : ""}
+                        </button>
+                      ))}
+                    <button
+                      type="button"
+                      className="mt-1 text-xs text-muted-foreground transition-colors group-hover:text-primary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openAdd(dateKey(day));
+                      }}
+                    >
+                      + Add
+                    </button>
+                  </div>
                 </div>
-                <div className="mt-2 space-y-1">
-                  {slotsFor(day)
-                    .slice(0, 3)
-                    .map((slot) => (
-                      <button
-                        key={slot.id}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEdit(slot);
-                        }}
-                        className="w-full truncate rounded bg-primary-soft px-1.5 py-1 text-left text-[11px] text-primary hover:bg-primary-soft/80"
-                      >
-                        {timeValue(slot.start_time)}{" "}
-                        {slot.location_type === "online" ? "· Online" : ""}
-                      </button>
-                    ))}
-                  <button
-                    type="button"
-                    className="mt-1 text-xs text-muted-foreground transition-colors group-hover:text-primary"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openAdd(dateKey(day));
-                    }}
-                  >
-                    + Add
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
 

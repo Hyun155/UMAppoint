@@ -10,12 +10,14 @@ import os
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from app.config import settings
+
 logger = logging.getLogger(__name__)
 
 
 def send_telegram_alert(message: str) -> bool:
-    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    token = (os.getenv("TELEGRAM_BOT_TOKEN") or settings.telegram_bot_token).strip()
+    chat_id = (os.getenv("TELEGRAM_CHAT_ID") or settings.telegram_chat_id).strip()
     if not token or not chat_id:
         return False
 

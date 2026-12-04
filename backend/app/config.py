@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expiry_minutes: int = 1440  # 24 hours
 
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+
     # Build the final connection string from parts if DB_URL not given
     @property
     def database_url(self) -> str:

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MessageCircle, Send, X, Bot, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,14 +7,31 @@ import { apiSendChatMessage } from "@/lib/backend";
 
 type Message = { role: "assistant" | "user"; text: string };
 
+const INITIAL_MESSAGE: Message = {
+  role: "assistant",
+  text: "Hi! I can help with UMAppoint bookings, appointment statuses and live consultation availability.",
+};
+
 export function ChatAssistant() {
   const { me, isPreview } = useAuth();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [messages, setMessages] = useState<Message[]>([
-    { role: "assistant", text: "Hi! I can help with UMAppoint bookings, appointment statuses and live consultation availability." },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([INITIAL_MESSAGE]);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setOpen(false);
+    setDraft("");
+    setBusy(false);
+    setMessages([INITIAL_MESSAGE]);
+  }, [me?.id]);
+
+  useEffect(() => {
+    if (open && listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    }
+  }, [open, messages, busy]);
 
   if (!me || isPreview) return null;
 
@@ -54,7 +71,7 @@ export function ChatAssistant() {
             </div>
             <Button variant="ghost" size="icon" className="text-primary-foreground hover:bg-primary/80" onClick={() => setOpen(false)} aria-label="Close assistant"><X /></Button>
           </header>
-          <div className="flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
+          <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto p-3" aria-live="polite">
             {messages.map((message, index) => (
               <div key={index} className={message.role === "user" ? "ml-8 rounded-xl bg-primary p-3 text-sm text-primary-foreground" : "mr-5 whitespace-pre-line rounded-xl bg-muted p-3 text-sm"}>
                 {message.text}
