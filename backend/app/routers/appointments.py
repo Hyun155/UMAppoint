@@ -69,6 +69,38 @@ def _to_out(a: Appointment) -> AppointmentOut:
     )
 
 
+def _telegram_appointment_details(appt: Appointment) -> str:
+    student_name = appt.student.profile.full_name if appt.student and appt.student.profile else "Unknown"
+    lecturer = appt.lecturer
+    lecturer_name = lecturer.profile.full_name if lecturer and lecturer.profile else "Unknown"
+    lecturer_title = lecturer.title if lecturer else ""
+    date_text = appt.appointment_date.strftime("%a, %d %b %Y")
+    start_time = appt.start_time.strftime("%H:%M")
+    end_time = appt.end_time.strftime("%H:%M")
+    lines = [
+        f"Appointment: {appt.ref_code or str(appt.id)[:8]}",
+        f"Student: {student_name}",
+        f"Lecturer: {lecturer_title} {lecturer_name}".strip(),
+        f"Date: {date_text}",
+        f"Time: {start_time}-{end_time}",
+        f"Location: {appt.location}",
+    ]
+
+    requested_slot = appt.reschedule_slot
+    if requested_slot:
+        requested_date = requested_slot.slot_date.strftime("%a, %d %b %Y")
+        requested_start = requested_slot.start_time.strftime("%H:%M")
+        requested_end = requested_slot.end_time.strftime("%H:%M")
+        lines.extend([
+            "Requested new time:",
+            f"Date: {requested_date}",
+            f"Time: {requested_start}-{requested_end}",
+            f"Location: {requested_slot.location}",
+        ])
+
+    return "\n".join(lines)
+
+
 # ===========================================================================
 # Step 3: POST /api/appointments  (STUDENT only)
 # Double-booking prevented via SELECT … FOR UPDATE (pessimistic lock)
@@ -154,7 +186,11 @@ def book_appointment(
         ))
         db.commit()
         db.refresh(appt)
-        send_telegram_alert(f"UMAppoint: new booking request {appt.ref_code} for {appt.appointment_date} ({appt.start_time}-{appt.end_time}). Please review in the lecturer portal.")
+        send_telegram_alert(
+            "UMAppoint · New booking request\n"
+            f"{_telegram_appointment_details(appt)}\n"
+            "Action: Review under Booking Requests."
+        )
         return _to_out(appt)
     except HTTPException:
         db.rollback()
@@ -308,7 +344,11 @@ def update_appointment_status(
 
         db.commit()
         db.refresh(appt)
-        send_telegram_alert(f"UMAppoint: appointment {appt.ref_code or appt.id} status changed to {appt.status.value}.")
+        send_telegram_alert(
+            "UMAppoint · Appointment update\n"
+            f"{_telegram_appointment_details(appt)}\n"
+            f"Status: {appt.status.value.replace('_', ' ').capitalize()}"
+        )
         return _to_out(appt)
     except HTTPException:
         db.rollback()
@@ -391,7 +431,11 @@ def request_cancellation(
         ))
         db.commit()
         db.refresh(appt)
-        send_telegram_alert(f"UMAppoint: cancellation requested for {appt.ref_code or appt.id}. Please review in the lecturer portal.")
+        send_telegram_alert(
+            "UMAppoint · Cancellation request\n"
+            f"{_telegram_appointment_details(appt)}\n"
+            "Action: Review under Booking Requests."
+        )
         return _to_out(appt)
     except HTTPException:
         db.rollback()
@@ -452,7 +496,11 @@ def request_reschedule(
         ))
         db.commit()
         db.refresh(appt)
-        send_telegram_alert(f"UMAppoint: rescheduling requested for {appt.ref_code or appt.id}. Please review in the lecturer portal.")
+        send_telegram_alert(
+            "UMAppoint · Reschedule request\n"
+            f"{_telegram_appointment_details(appt)}\n"
+            "Action: Review the requested time under Booking Requests."
+        )
         return _to_out(appt)
     except HTTPException:
         db.rollback()
